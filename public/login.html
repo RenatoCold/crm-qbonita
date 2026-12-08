@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login • CRM Qbonita</title>
+  <link rel="stylesheet" href="/css/style.css" />
+  <style>
+    .login-page {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .login-card {
+      width: 100%;
+      max-width: 410px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      padding: 32px 28px;
+      box-shadow: var(--shadow-modal);
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+      animation: fadeIn 0.25s ease;
+    }
+
+    .login-brand {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 10px;
+    }
+
+    .login-brand .brand-logo {
+      width: 48px;
+      height: 48px;
+      font-size: 22px;
+      border-radius: 14px;
+    }
+
+    .login-brand h1 {
+      margin: 0;
+      font-size: 21px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .login-brand p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    .login-form {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .password-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .password-wrap input {
+      padding-right: 42px;
+    }
+
+    .btn-eye {
+      position: absolute;
+      right: 8px;
+      background: transparent;
+      border: none;
+      color: var(--text-secondary);
+      cursor: pointer;
+      font-size: 15px;
+      padding: 4px 6px;
+      border-radius: 6px;
+      transition: color var(--transition), background var(--transition);
+    }
+
+    .btn-eye:hover {
+      color: var(--text-primary);
+      background: var(--bg-hover);
+    }
+
+    .login-erro {
+      background: var(--red-soft);
+      border: 1px solid rgba(244, 63, 94, 0.35);
+      color: #fda4af;
+      padding: 10px 13px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      font-weight: 500;
+      text-align: center;
+    }
+
+    .btn-login {
+      width: 100%;
+      padding: 11px 16px;
+      font-size: 14px;
+      margin-top: 4px;
+    }
+
+    .login-foot {
+      text-align: center;
+      font-size: 12px;
+      color: var(--text-muted);
+      border-top: 1px solid var(--border-subtle);
+      padding-top: 14px;
+    }
+  </style>
+</head>
+<body class="login-page">
+
+  <div class="login-card">
+    <div class="login-brand">
+      <div class="brand-logo">Q</div>
+      <div>
+        <h1>CRM Qbonita</h1>
+        <p>Acesse o painel de monitoramento e gestão</p>
+      </div>
+    </div>
+
+    <div id="loginErro" class="login-erro hidden"></div>
+
+    <form id="formLogin" class="login-form">
+      <div class="field">
+        <label for="usuario">Usuário</label>
+        <input
+          id="usuario"
+          name="usuario"
+          type="text"
+          autocomplete="username"
+          placeholder="Digite seu usuário"
+          required
+          autofocus
+        />
+      </div>
+
+      <div class="field">
+        <label for="senha">Senha</label>
+        <div class="password-wrap">
+          <input
+            id="senha"
+            name="senha"
+            type="password"
+            autocomplete="current-password"
+            placeholder="Digite sua senha"
+            required
+          />
+          <button
+            id="btnToggleSenha"
+            type="button"
+            class="btn-eye"
+            title="Mostrar ou ocultar senha"
+          >
+            👁️
+          </button>
+        </div>
+      </div>
+
+      <button id="btnEntrar" type="submit" class="btn btn-primary btn-login">
+        Entrar no Painel
+      </button>
+    </form>
+
+    <div class="login-foot">
+      Acesso restrito • Administração &amp; Gerência de Unidades
+    </div>
+  </div>
+
+  <script>
+    const form = document.getElementById('formLogin');
+    const erroBox = document.getElementById('loginErro');
+    const btnEntrar = document.getElementById('btnEntrar');
+    const inputSenha = document.getElementById('senha');
+    const btnToggleSenha = document.getElementById('btnToggleSenha');
+
+    btnToggleSenha.addEventListener('click', () => {
+      const visivel = inputSenha.type === 'text';
+      inputSenha.type = visivel ? 'password' : 'text';
+      btnToggleSenha.textContent = visivel ? '👁️' : '🙈';
+    });
+
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      erroBox.classList.add('hidden');
+      btnEntrar.disabled = true;
+      btnEntrar.textContent = 'Entrando...';
+
+      const usuario = document.getElementById('usuario').value.trim();
+      const senha = inputSenha.value;
+
+      try {
+        const res = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ usuario, senha })
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          throw new Error(data.error || 'Usuário ou senha inválidos.');
+        }
+
+        window.location.href = '/painel';
+      } catch (err) {
+        erroBox.textContent = err.message;
+        erroBox.classList.remove('hidden');
+        btnEntrar.disabled = false;
+        btnEntrar.textContent = 'Entrar no Painel';
+      }
+    });
+  </script>
+</body>
+</html>

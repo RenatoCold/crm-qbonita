@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CRM Qbonita • Monitoramento &amp; Gestão</title>
+  <link rel="stylesheet" href="/css/style.css" />
+  <style>
+    .filter-bar.with-store {
+      grid-template-columns: repeat(4, minmax(150px, 195px)) 1fr auto;
+    }
+    @media (max-width: 1280px) {
+      .filter-bar.with-store {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    .select-inline {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 12.5px;
+      font-family: inherit;
+      cursor: pointer;
+      outline: none;
+    }
+    .select-inline:focus {
+      border-color: var(--accent-primary);
+    }
+    .stack-form select {
+      width: 100%;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      border-radius: var(--radius-sm);
+      padding: 9px 12px;
+      font-size: 13.5px;
+      font-family: inherit;
+      outline: none;
+    }
+    .stack-form select:focus {
+      border-color: var(--accent-primary);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- BARRA SUPERIOR -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <span class="brand-logo">Q</span>
+        <div>
+          <h1>CRM Qbonita</h1>
+          <p id="brandSub" class="brand-sub">Monitoramento de WhatsApp &amp; Roleta</p>
+        </div>
+      </div>
+
+      <div class="status-pills">
+        <span id="badgeUsuario" class="pill pill-neutral">👤 Carregando...</span>
+        <span id="badgeEvolution" class="pill pill-neutral" data-tip="Indica se o servidor da Evolution API (Docker) está respondendo normalmente.">
+          ● Verificando Evolution...
+        </span>
+        <span id="badgeAtualizacao" class="pill pill-neutral" data-tip="Os dados atualizam automaticamente a cada 10 segundos sem recarregar a página.">
+          ⏱️ Carregando...
+        </span>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <div class="control-group" data-tip="Define qual intervalo de datas aparece nos indicadores, filtros e histórico.">
+        <label for="filtroPeriodo">Período:</label>
+        <select id="filtroPeriodo">
+          <option value="hoje" selected>Hoje</option>
+          <option value="7d">Últimos 7 dias</option>
+          <option value="30d">Últimos 30 dias</option>
+          <option value="tudo">Tudo</option>
+        </select>
+      </div>
+
+      <button id="btnSom" type="button" class="btn btn-ghost" data-tip="Ativa ou desativa um aviso sonoro discreto sempre que uma cliente entrar no nível Crítico.">
+        🔇 Som: OFF
+      </button>
+
+      <button id="btnExportarCsv" type="button" class="btn btn-ghost" data-tip="Exporta os atendimentos filtrados atualmente em formato CSV (abre direto no Excel).">
+        📥 Exportar CSV
+      </button>
+
+      <button id="btnAtualizar" type="button" class="btn btn-primary" data-tip="Força a atualização imediata dos dados agora.">
+        🔄 Atualizar
+      </button>
+
+      <button id="btnLogout" type="button" class="btn btn-danger-outline" data-tip="Encerrar sessão atual e voltar para a tela de login.">
+        🚪 Sair
+      </button>
+    </div>
+  </header>
+
+  <!-- NAVEGAÇÃO POR ABAS -->
+  <nav class="tabs-bar">
+    <button class="tab-btn active" data-tab="monitoramento" type="button">
+      🔥 Monitoramento <span id="tabBadgeCritico" class="tab-badge hidden">0</span>
+    </button>
+    <button class="tab-btn" data-tab="historico" type="button">
+      📋 Histórico Completo
+    </button>
+    <button class="tab-btn" data-tab="equipe" type="button">
+      👥 Equipe &amp; Roleta <span id="tabBadgeEquipe" class="tab-badge neutral">0</span>
+    </button>
+    <button class="tab-btn admin-only hidden" data-tab="lojas" type="button">
+      🏪 Lojas &amp; Acessos
+    </button>
+    <button class="tab-btn admin-only hidden" data-tab="ferramentas" type="button">
+      🛠️ Links, Ignorados &amp; Config
+    </button>
+    <button class="tab-btn admin-only hidden" data-tab="relatorio-ia" type="button">
+      🤖 Relatório IA
+    </button>
+  </nav>
+
+  <main class="container">
+
+    <!-- =======================================================
+         ABA 1: MONITORAMENTO & RADAR
+         ======================================================= -->
+    <section id="tab-monitoramento" class="tab-panel active">
+
+      <!-- CARDS DE KPI -->
+      <div class="kpi-grid">
+        <div class="kpi-card kpi-red clickable" data-quick-filter="critico" data-tip="Clientes únicas esperando resposta há 20 min ou mais (ou o tempo crítico configurado). Clique para filtrar.">
+          <div class="kpi-header">
+            <span>🚨 Crítico (<span id="labelMinCritico">+20m</span>)</span>
+            <span class="info-icon">ⓘ</span>
+          </div>
+          <div id="kpiCritico" class="kpi-value">0</div>
+          <div class="kpi-foot">Ação imediata necessária</div>
+        </div>
+
+        <div class="kpi-card kpi-orange clickable" data-quick-filter="moderado" data-tip="Clientes únicas esperando entre o tempo de atenção (ex: 10m) e o tempo crítico (ex: 20m). Clique para filtrar.">
+          <div class="kpi-header">
+            <span>⚠️ Moderado (<span id="labelMinModerado">10–19m</span>)</span>
+            <span class="info-icon">ⓘ</span>
+          </div>
+          <div id="kpiModerado" class="kpi-value">0</div>
+          <div class="kpi-foot">Passando do prazo ideal</div>
+        </div>
+
+        <div class="kpi-card kpi-yellow clickable" data-quick-filter="ok" data-tip="Clientes que chamaram recentemente (abaixo do tempo de atenção) e ainda estão no prazo normal. Clique para filtrar.">
+          <div class="kpi-header">
+            <span>🟡 OK / Recente (<span id="labelMinOk">&lt;10m</span>)</span>
+            <span class="info-icon">ⓘ</span>
+          </div>
+          <div id="kpiOk" class="kpi-value">0</div>
+          <div class="kpi-foot">Dentro do prazo normal</div>
+        </div>
+
+        <div class="kpi-card kpi-green clickable" data-quick-filter="respondido" data-tip="Total de atendimentos no período selecionado em que a vendedora já respondeu.">
+          <div class="kpi-header">
+            <span>✅ Respondidos</span>
+            <span class="info-icon">ⓘ</span>
+          </div>
+          <div id="kpiRespondidos" class="kpi-value">0</div>
+          <div class="kpi-foot">Atendimentos concluídos</div>
+        </div>
+
+        <div class="kpi-card kpi-blue" data-tip="Média geral de tempo entre a primeira mensagem da cliente e a primeira resposta da vendedora.">
+          <div class="kpi-header">
+            <span>⏱️ Tempo Médio</span>
+            <span class="info-icon">ⓘ</span>
+          </div>
+          <div id="kpiTempoMedio" class="kpi-value">-</div>
+          <div class="kpi-foot">Velocidade média da equipe</div>
+        </div>
+
+        <div class="kpi-card kpi-purple" data-tip="Percentual de clientes que chamaram no período e já receberam resposta.">
+          <div class="kpi-header">
+            <span>📈 Taxa de Resposta</span>
+            <span class="info-icon">ⓘ</span>
+          </div>
+          <div id="kpiTaxaResposta" class="kpi-value">-</div>
+          <div class="kpi-foot">Eficiência geral</div>
+        </div>
+      </div>
+
+      <div class="panel-card admin-only hidden">
+        <div class="panel-header">
+          <div><h2>🏆 Placar Comparativo das Unidades (No Período)</h2></div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Unidade</th>
+                <th>Vendedoras Online</th>
+                <th>🚨 Crítico</th>
+                <th>⚠️ Moderado</th>
+                <th>✅ Respondidos</th>
+                <th>Tempo Médio</th>
+                <th>Taxa de Resposta</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyPlacarLojas"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- BARRA DE FILTROS -->
+      <div id="filterBar" class="filter-bar">
+        <div id="wrapFiltroLoja" class="filter-item admin-only hidden">
+          <label for="filtroLoja">Unidade / Loja</label>
+          <select id="filtroLoja">
+            <option value="todas">Todas as lojas</option>
+          </select>
+        </div>
+
+        <div class="filter-item">
+          <label for="filtroVendedora">Vendedora</label>
+          <select id="filtroVendedora">
+            <option value="todas">Todas as vendedoras</option>
+          </select>
+        </div>
+
+        <div class="filter-item">
+          <label for="filtroNivel">Nível / Status</label>
+          <select id="filtroNivel">
+            <option value="pendentes" selected>🔥 Todos sem resposta</option>
+            <option value="critico">🚨 Somente Crítico</option>
+            <option value="moderado">⚠️ Somente Moderado</option>
+            <option value="ok">🟡 Somente OK (&lt;10m)</option>
+            <option value="respondido">✅ Respondidos</option>
+            <option value="clicou">🔗 Só clicou no link</option>
+            <option value="todos">📋 Todos os status</option>
+          </select>
+        </div>
+
+        <div class="filter-item">
+          <label for="filtroOrigem">Origem</label>
+          <select id="filtroOrigem">
+            <option value="todas">Todas as origens</option>
+          </select>
+        </div>
+
+        <div class="filter-item filter-search">
+          <label for="filtroBusca">Buscar cliente ou mensagem</label>
+          <input id="filtroBusca" type="text" placeholder="Ex: 55119... ou palavra da mensagem" />
+        </div>
+
+        <div class="filter-actions">
+          <button id="btnLimparFiltros" type="button" class="btn btn-ghost">Limpar</button>
+        </div>
+      </div>
+
+      <!-- RADAR DE ESPERA -->
+      <div class="panel-card">
+        <div class="panel-header">
+          <div>
+            <h2 id="tituloRadar">🔥 Radar de Clientes sem Resposta</h2>
+            <p class="panel-desc">Agrupado por cliente único — sem linhas repetidas quando a cliente manda várias mensagens seguidas.</p>
+          </div>
+          <span id="contadorRadar" class="pill pill-neutral">0 registros</span>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th data-tip="Urgência calculada automaticamente pelo tempo sem resposta.">Nível ⓘ</th>
+                <th data-tip="Tempo exato que esta cliente está aguardando resposta (ou tempo que levou para ser respondida).">Tempo ⓘ</th>
+                <th>Vendedora</th>
+                <th>Unidade</th>
+                <th>Cliente</th>
+                <th data-tip="Prévia da última mensagem enviada pela cliente no WhatsApp.">Última Mensagem ⓘ</th>
+                <th data-tip="Canal de entrada: link da roleta (ex: instagram, stories) ou contato direto no WhatsApp.">Origem ⓘ</th>
+                <th data-tip="Ver Chat abre o histórico; Dispensar encerra o alerta (ex: cliente só mandou 'obrigada').">Ações ⓘ</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyRadar">
+              <tr><td colspan="8" class="empty-state">Carregando atendimentos...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- RESUMO DE DESEMPENHO POR VENDEDORA -->
+      <div class="panel-card">
+        <div class="panel-header">
+          <div>
+            <h2>🏆 Desempenho por Vendedora (No Período)</h2>
+            <p class="panel-desc">Clique em qualquer vendedora para filtrar o radar acima apenas com os atendimentos dela.</p>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Vendedora</th>
+                <th>Unidade</th>
+                <th data-tip="Status da conexão do WhatsApp dela na Evolution API.">WhatsApp ⓘ</th>
+                <th data-tip="Clientes únicas esperando resposta há mais de 20 minutos.">🚨 Crítico ⓘ</th>
+                <th data-tip="Clientes únicas esperando entre 10 e 19 minutos.">⚠️ Moderado ⓘ</th>
+                <th data-tip="Clientes aguardando há menos de 10 minutos.">🟡 OK ⓘ</th>
+                <th data-tip="Total de clientes respondidas no período selecionado.">✅ Respondidos ⓘ</th>
+                <th data-tip="Tempo médio entre a mensagem da cliente e a primeira resposta desta vendedora.">Tempo Médio ⓘ</th>
+                <th data-tip="Situação geral baseada nos alertas abertos agora.">Saúde ⓘ</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyResumoVendedoras">
+              <tr><td colspan="9" class="empty-state">Carregando equipe...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =======================================================
+         ABA 2: HISTÓRICO COMPLETO
+         ======================================================= -->
+    <section id="tab-historico" class="tab-panel">
+      <div class="panel-card">
+        <div class="panel-header">
+          <div>
+            <h2>📋 Histórico Completo de Atendimentos</h2>
+            <p class="panel-desc">Mostra todos os registros do período selecionado respeitando os filtros de loja, vendedora, origem e busca.</p>
+          </div>
+          <span id="contadorHistorico" class="pill pill-neutral">0 registros</span>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Vendedora</th>
+                <th>Unidade</th>
+                <th>Cliente</th>
+                <th>Última Mensagem</th>
+                <th>Origem</th>
+                <th>Status</th>
+                <th>Tempo</th>
+                <th>Horário</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyHistorico">
+              <tr><td colspan="10" class="empty-state">Carregando histórico...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =======================================================
+         ABA 3: EQUIPE & ROLETA
+         ======================================================= -->
+    <section id="tab-equipe" class="tab-panel">
+      <div id="cardNovaVendedora" class="panel-card admin-only hidden">
+        <div class="panel-header">
+          <div>
+            <h2>➕ Cadastrar Nova Vendedora</h2>
+            <p class="panel-desc">Cria a vendedora na unidade escolhida, gera a instância + webhook na Evolution API automaticamente e equilibra a roleta.</p>
+          </div>
+        </div>
+
+        <form id="formNovaVendedora" class="inline-form">
+          <input id="inputVendNome" type="text" placeholder="Nome da vendedora (ex: Kelly)" required />
+          <input id="inputVendTelefone" type="text" placeholder="WhatsApp com 55 e DDD (ex: 5511999999999)" required />
+          <select id="inputVendLoja" class="select-inline" style="min-width: 180px; padding: 9px 12px;" required></select>
+          <button type="submit" class="btn btn-primary">+ Adicionar &amp; Criar Instância</button>
+        </form>
+      </div>
+
+      <div class="panel-card">
+        <div class="panel-header">
+          <div>
+            <h2>👥 Vendedoras na Roleta</h2>
+            <p id="descEquipe" class="panel-desc">A roleta sempre entrega o próximo lead para a vendedora ativa com menos leads recebidos pelo link.</p>
+          </div>
+          <button id="btnZerarRoleta" type="button" class="btn btn-danger-outline admin-only hidden" data-tip="Zera o contador 'Leads Link' de todas as vendedoras para recomeçar a contagem do zero.">
+            🔄 Zerar Contadores da Roleta
+          </button>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Nome</th>
+                <th>Unidade / Loja</th>
+                <th>Telefone</th>
+                <th>Instância</th>
+                <th>WhatsApp</th>
+                <th>Roleta</th>
+                <th data-tip="Quantidade de leads enviados para ela pelo link da roleta.">Leads Link ⓘ</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyEquipe">
+              <tr><td colspan="8" class="empty-state">Carregando vendedoras...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =======================================================
+         ABA 4: LOJAS & ACESSOS (SOMENTE ADMIN)
+         ======================================================= -->
+    <section id="tab-lojas" class="tab-panel admin-only hidden">
+      <div class="tools-grid">
+
+        <!-- GESTÃO DAS UNIDADES DE LOJA -->
+        <div class="panel-card">
+          <div class="panel-header">
+            <div>
+              <h2>🏪 Unidades de Loja</h2>
+              <p class="panel-desc">Renomeie ou crie unidades para organizar suas vendedoras e gerentes.</p>
+            </div>
+          </div>
+
+          <form id="formNovaLoja" class="inline-form" style="margin-bottom: 16px;">
+            <input id="inputLojaNome" type="text" placeholder="Nome da nova unidade (ex: Loja Bom Retiro)" required />
+            <button type="submit" class="btn btn-primary">+ Criar Loja</button>
+          </form>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Nome da Unidade</th>
+                  <th>Vendedoras</th>
+                  <th>WhatsApp Gerente</th>
+                  <th>Ações</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyLojas">
+                <tr><td colspan="5" class="empty-state">Carregando lojas...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- CADASTRO DE GERENTES E ADMINS -->
+        <div class="panel-card">
+          <div class="panel-header">
+            <div>
+              <h2>🔐 Criar Acesso de Gerente / Admin</h2>
+              <p class="panel-desc">Cada gerente enxerga apenas a unidade vinculada ao login dela.</p>
+            </div>
+          </div>
+
+          <form id="formNovoUsuario" class="stack-form">
+            <div class="field-row">
+              <div class="field">
+                <label for="inputUserNome">Nome da Gerente</label>
+                <input id="inputUserNome" type="text" placeholder="Ex: Gerente Flávia" required />
+              </div>
+              <div class="field">
+                <label for="inputUserLogin">Usuário de Login</label>
+                <input id="inputUserLogin" type="text" placeholder="Ex: flavia.loja1" required />
+              </div>
+            </div>
+
+            <div class="field-row">
+              <div class="field">
+                <label for="inputUserSenha">Senha (mín. 4 dígitos)</label>
+                <input id="inputUserSenha" type="password" minlength="4" placeholder="Crie uma senha" required />
+              </div>
+              <div class="field">
+                <label for="inputUserPerfil">Nível de Acesso</label>
+                <select id="inputUserPerfil">
+                  <option value="gerente" selected>🏪 Gerente de Unidade</option>
+                  <option value="admin">👑 Administrador Geral</option>
+                </select>
+              </div>
+            </div>
+
+            <div id="wrapUserLoja" class="field">
+              <label for="inputUserLoja">Unidade que ela vai supervisionar</label>
+              <select id="inputUserLoja"></select>
+            </div>
+
+            <button type="submit" class="btn btn-primary">+ Criar Login</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- TABELA DE USUÁRIOS CADASTRADOS -->
+      <div class="panel-card">
+        <div class="panel-header">
+          <div>
+            <h2>🗝️ Usuários com Acesso ao Sistema</h2>
+            <p class="panel-desc">Edite senhas, troque a unidade de uma gerente ou bloqueie o acesso imediatamente.</p>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Nome</th>
+                <th>Usuário</th>
+                <th>Perfil</th>
+                <th>Unidade Vinculada</th>
+                <th>Status</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyUsuarios">
+              <tr><td colspan="6" class="empty-state">Carregando usuários...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =======================================================
+         ABA 5: LINKS, IGNORADOS & CONFIGURAÇÕES (SOMENTE ADMIN)
+         ======================================================= -->
+    <section id="tab-ferramentas" class="tab-panel admin-only hidden">
+      <div class="tools-grid">
+
+        <!-- GERADOR DE LINKS DE CAMPANHA -->
+        <div class="panel-card">
+          <div class="panel-header">
+            <div>
+              <h2>🔗 Gerador de Links da Roleta</h2>
+              <p class="panel-desc">Crie links globais (todas as lojas) ou exclusivos de uma unidade para Bio, Stories ou ManyChat.</p>
+            </div>
+          </div>
+
+          <div class="stack-form">
+            <div class="field">
+              <label for="linkBase">Endereço Base do Servidor</label>
+              <input id="linkBase" type="text" placeholder="http://localhost:3000" />
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="linkLoja">Filtrar Unidade (Opcional)</label>
+                <select id="linkLoja">
+                  <option value="">Todas as lojas juntas</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="linkOrigem">Etiqueta de Origem</label>
+                <input id="linkOrigem" type="text" value="instagram_bio" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="linkMsg">Mensagem personalizada opcional (vazio = padrão)</label>
+              <input id="linkMsg" type="text" placeholder="Ex: Oi! Vi o vestido no Stories e quero saber o valor 💕" />
+            </div>
+            <div class="link-preview-box">
+              <code id="linkGeradoPreview">http://localhost:3000/roleta?origem=instagram_bio</code>
+              <button id="btnCopiarLink" type="button" class="btn btn-primary">📋 Copiar</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- CONFIGURAÇÕES DO MONITORAMENTO -->
+        <div class="panel-card">
+          <div class="panel-header">
+            <div>
+              <h2>⚙️ Regras de Alerta &amp; Mensagem Padrão</h2>
+              <p class="panel-desc">Ajuste os tempos de espera e o texto padrão que a cliente envia ao clicar no link.</p>
+            </div>
+          </div>
+
+          <form id="formConfig" class="stack-form">
+            <div class="field-row">
+              <div class="field">
+                <label for="cfgAtencao">Tempo Moderado / Atenção (min)</label>
+                <input id="cfgAtencao" type="number" min="1" max="120" value="10" required />
+              </div>
+              <div class="field">
+                <label for="cfgCritico">Tempo Crítico (min)</label>
+                <input id="cfgCritico" type="number" min="2" max="240" value="20" required />
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="cfgAbertura">Abertura</label>
+                <input id="cfgAbertura" type="time" value="08:30" required />
+              </div>
+              <div class="field">
+                <label for="cfgFechamento">Fechamento</label>
+                <input id="cfgFechamento" type="time" value="17:00" required />
+              </div>
+            </div>
+            <div class="field">
+              <span class="field-label">Dias de funcionamento</span>
+              <div class="dias-semana">
+                <label><input type="checkbox" name="cfgDia" value="0" /> Dom</label>
+                <label><input type="checkbox" name="cfgDia" value="1" checked /> Seg</label>
+                <label><input type="checkbox" name="cfgDia" value="2" checked /> Ter</label>
+                <label><input type="checkbox" name="cfgDia" value="3" checked /> Qua</label>
+                <label><input type="checkbox" name="cfgDia" value="4" checked /> Qui</label>
+                <label><input type="checkbox" name="cfgDia" value="5" checked /> Sex</label>
+                <label><input type="checkbox" name="cfgDia" value="6" checked /> Sáb</label>
+              </div>
+            </div>
+            <div class="config-divider"><span>Alertas WhatsApp</span></div>
+            <label class="config-toggle" for="cfgAlertaAtivo">
+              <input id="cfgAlertaAtivo" type="checkbox" />
+              Ativar alertas automáticos no WhatsApp
+            </label>
+            <div class="field">
+              <span class="field-label">Instância dedicada de alertas</span>
+              <div class="alerta-instancia-controls">
+                <span id="badgeAlertaInstancia" class="badge badge-red">🔴 Desconectado</span>
+                <button id="btnConectarAlerta" type="button" class="btn btn-primary btn-sm">📱 Conectar Meu WhatsApp (QR Code)</button>
+              </div>
+            </div>
+            <div class="field">
+              <label for="cfgAlertaAdmin">WhatsApp do Admin (55 + DDD + número)</label>
+              <input id="cfgAlertaAdmin" type="tel" inputmode="numeric" placeholder="5511999999999" />
+            </div>
+            <button id="btnTestarAlerta" type="button" class="btn btn-ghost">🧪 Testar Envio Agora</button>
+            <div class="field">
+              <label for="cfgMensagem">Mensagem Padrão da Roleta</label>
+              <input id="cfgMensagem" type="text" required />
+            </div>
+            <button type="submit" class="btn btn-primary">💾 Salvar Configurações</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- CONTATOS INTERNOS IGNORADOS -->
+      <div class="panel-card">
+        <div class="panel-header">
+          <div>
+            <h2>🛡️ Contatos Internos Ignorados (Gerentes, Estoque, Fornecedores)</h2>
+            <p class="panel-desc">Números desta lista não entram no monitoramento nem geram alerta de vácuo.</p>
+          </div>
+        </div>
+
+        <form id="formNovoIgnorado" class="inline-form">
+          <input id="inputIgnTelefone" type="text" placeholder="Telefone com 55 e DDD (ex: 55119...)" required />
+          <input id="inputIgnDesc" type="text" placeholder="Quem é (ex: Gerente Unidade 1, Estoque)" required />
+          <button type="submit" class="btn btn-primary">+ Ignorar Contato</button>
+        </form>
+
+        <div class="table-wrap" style="margin-top: 16px;">
+          <table>
+            <thead>
+              <tr>
+                <th>Telefone</th>
+                <th>Descrição</th>
+                <th>Ação</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyIgnorados">
+              <tr><td colspan="3" class="empty-state">Nenhum contato interno cadastrado ainda.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =======================================================
+         ABA 6: RELATÓRIO CRÍTICO SEMANAL COM IA (SOMENTE ADMIN)
+         ======================================================= -->
+    <section id="tab-relatorio-ia" class="tab-panel admin-only hidden">
+      <div class="panel-card">
+        <div class="panel-header">
+          <div>
+            <h2>🤖 Relatório Crítico Semanal</h2>
+            <p class="panel-desc">Auditoria comercial baseada nas conversas registradas no período.</p>
+          </div>
+        </div>
+        <div class="ia-geracao-controls">
+          <div class="field">
+            <label for="iaFiltroLoja">Unidade</label>
+            <select id="iaFiltroLoja">
+              <option value="">Todas as Unidades</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="iaFiltroDias">Período</label>
+            <select id="iaFiltroDias">
+              <option value="7" selected>Últimos 7 dias</option>
+              <option value="15">Últimos 15 dias</option>
+              <option value="30">Últimos 30 dias</option>
+            </select>
+          </div>
+          <button id="btnGerarRelatorioIA" type="button" class="btn btn-primary">✨ Gerar Diagnóstico com IA</button>
+        </div>
+      </div>
+
+      <div class="ia-relatorio-layout">
+        <section class="panel-card ia-resultado-panel">
+          <div class="panel-header ia-resultado-header">
+            <div>
+              <h2 id="iaRelatorioTitulo">Diagnóstico</h2>
+              <p id="iaRelatorioMetadata" class="panel-desc">Selecione um relatório salvo ou gere um novo.</p>
+            </div>
+            <div class="ia-envio-acoes">
+              <button id="btnEnviarRelatorioAdmin" type="button" class="btn btn-ghost btn-sm" disabled>📲 Enviar para Meu WhatsApp</button>
+              <button id="btnEnviarRelatorioGerente" type="button" class="btn btn-ghost btn-sm hidden" disabled>📲 Enviar para Gerente da Loja</button>
+            </div>
+          </div>
+          <div id="iaRelatorioResultado" class="ia-relatorio-conteudo empty-state">
+            Selecione um relatório salvo ou gere um novo diagnóstico.
+          </div>
+        </section>
+
+        <aside class="panel-card ia-historico-panel">
+          <div class="panel-header">
+            <div><h2>Relatórios Salvos</h2></div>
+          </div>
+          <div id="iaHistoricoLista" class="ia-historico-lista">
+            <p class="empty-state">Os relatórios salvos aparecerão aqui.</p>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL: QR CODE -->
+  <div id="modalQr" class="modal-overlay hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3 id="qrTitulo">Conectar WhatsApp</h3>
+        <button type="button" class="btn-close" data-close-modal="modalQr">✕</button>
+      </div>
+      <p class="modal-sub">No celular da vendedora: WhatsApp → Aparelhos conectados → Conectar aparelho</p>
+      <div id="qrConteudo" class="qr-box">Carregando QR Code...</div>
+      <div class="modal-footer">
+        <button id="btnRecarregarQr" type="button" class="btn btn-primary">🔄 Gerar Novo QR</button>
+        <button type="button" class="btn btn-ghost" data-close-modal="modalQr">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: VISUALIZADOR DE CONVERSA -->
+  <div id="modalChat" class="modal-overlay hidden">
+    <div class="modal-card modal-md">
+      <div class="modal-header">
+        <div>
+          <h3 id="chatTitulo">Conversa</h3>
+          <p id="chatSubtitulo" class="modal-sub"></p>
+        </div>
+        <button type="button" class="btn-close" data-close-modal="modalChat">✕</button>
+      </div>
+      <div id="chatMensagens" class="chat-body">Carregando mensagens...</div>
+      <div class="modal-footer">
+        <button id="btnChatResolver" type="button" class="btn btn-success">✅ Dispensar Alerta</button>
+        <button id="btnChatIgnorar" type="button" class="btn btn-danger-outline admin-only hidden">🚫 Ignorar Contato</button>
+        <button type="button" class="btn btn-ghost" data-close-modal="modalChat">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: EDITAR VENDEDORA -->
+  <div id="modalEditarVend" class="modal-overlay hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3>✏️ Editar Vendedora</h3>
+        <button type="button" class="btn-close" data-close-modal="modalEditarVend">✕</button>
+      </div>
+      <form id="formEditarVendedora" class="stack-form">
+        <input id="editVendId" type="hidden" />
+        <div class="field">
+          <label for="editVendNome">Nome</label>
+          <input id="editVendNome" type="text" required />
+        </div>
+        <div class="field">
+          <label for="editVendTelefone">Telefone (55 + DDD + número)</label>
+          <input id="editVendTelefone" type="text" required />
+        </div>
+        <div class="field">
+          <label for="editVendLoja">Unidade / Loja</label>
+          <select id="editVendLoja" required></select>
+        </div>
+        <div class="modal-footer">
+          <button type="submit" class="btn btn-primary">💾 Salvar</button>
+          <button type="button" class="btn btn-ghost" data-close-modal="modalEditarVend">Cancelar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: EDITAR USUÁRIO / GERENTE -->
+  <div id="modalEditarUser" class="modal-overlay hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3>✏️ Editar Acesso</h3>
+        <button type="button" class="btn-close" data-close-modal="modalEditarUser">✕</button>
+      </div>
+      <form id="formEditarUsuario" class="stack-form">
+        <input id="editUserId" type="hidden" />
+        <div class="field">
+          <label for="editUserNome">Nome</label>
+          <input id="editUserNome" type="text" required />
+        </div>
+        <div class="field">
+          <label for="editUserLogin">Usuário de Login</label>
+          <input id="editUserLogin" type="text" required />
+        </div>
+        <div class="field">
+          <label for="editUserSenha">Nova Senha (deixe vazio para manter a atual)</label>
+          <input id="editUserSenha" type="password" minlength="4" placeholder="••••••" />
+        </div>
+        <div class="field">
+          <label for="editUserPerfil">Perfil</label>
+          <select id="editUserPerfil">
+            <option value="gerente">🏪 Gerente de Unidade</option>
+            <option value="admin">👑 Administrador Geral</option>
+          </select>
+        </div>
+        <div id="wrapEditUserLoja" class="field">
+          <label for="editUserLoja">Unidade Vinculada</label>
+          <select id="editUserLoja"></select>
+        </div>
+        <div class="modal-footer">
+          <button type="submit" class="btn btn-primary">💾 Salvar</button>
+          <button type="button" class="btn btn-ghost" data-close-modal="modalEditarUser">Cancelar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- NOTIFICAÇÕES (TOASTS) -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script src="/js/app.js"></script>
+</body>
+</html>
