@@ -957,21 +957,53 @@ app.delete('/api/vendedoras/:id', requireAuthApi, requireAdmin, async (req, res)
     .eq('id', id)
     .maybeSingle();
 
+  // Tenta apagar no banco primeiro para não destruir a instância na Evolution à toa
+  const { error } = await supabase.from('vendedoras').delete().eq('id', id);
+  if (error) {
+    console.error('Erro ao excluir vendedora:', error);
+    return res.status(400).json({
+      error: `Não foi possível excluir no banco: ${error.message}`
+    });
+  }
+
   if (v?.instancia_evolution) {
     await evoFetch(`/instance/delete/${v.instancia_evolution}`, { method: 'DELETE' });
   }
 
-  await supabase.from('vendedoras').delete().eq('id', id);
-  res.json({ ok: true });
-});
-
-app.post('/api/vendedoras/zerar-roleta', requireAuthApi, requireAdmin, async (req, res) => {
-  await supabase.from('vendedoras').update({ total_leads: 0 }).gte('id', 0);
   res.json({ ok: true });
 });
 
 app.get('/api/qrcode/:instancia', requireAuthApi, requireAdmin, async (req, res) => {
-  const resp = await evoFetch(`/instance/connect/${req.params.instancia}`);
+  const instancia = req.params.instancia;
+
+  // Garante que a instância existe na Evolution API antes de pedir o QR Code
+  const evoResp = await evoFetch('/instance/fetchInstances');
+  const existe = Array.isArray(evoResp.data) && evoResp.data.some(item =>
+    (item.name || item.instance?.instanceName) === instancia
+  );
+
+  if (!existe) {
+    const criacao = await evoFetch('/instance/create', {
+      method: 'POST',
+      body: JSON.stringify({
+        instanceName: instancia,
+        qrcode: true,
+        integration: 'WHATSAPP-BAILEYS',
+        webhook: {
+          url: 'http://host.docker.internal:3000/webhook',
+          byEvents: false,
+          base64: false,
+          events: ['MESSAGES_UPSERT']
+        }
+      })
+    });
+
+    if (criacao.data?.qrcode?.base64 || criacao.data?.base64) {
+      return res.json(criacao.data.qrcode || criacao.data);
+    }
+  }
+
+  const resp = await evoFetch(`/instance/connect/${instancia}`);
   res.json(resp.data);
 });
 
